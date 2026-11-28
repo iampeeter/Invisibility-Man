@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invisibility Man</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            min-height: 100vh;
+            background: radial-gradient(ellipse at 50% -18%, #20334b 0, #111a28 48%, #0b111b 100%);
+            color: #e8f0fa;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 34px 20px
+        }
+
+        h1 {
+            margin: 0;
+            color: #f5f8ff;
+            font-size: clamp(28px, 5vw, 42px);
+            letter-spacing: .04em
+        }
+
+        .subtitle {
+            margin: 7px 0 25px;
+            color: #8da2ba;
+            font-size: 14px;
+            letter-spacing: .12em;
+            text-transform: uppercase
+        }
+
+        .panel {
+            width: min(100%, 850px);
+            margin: 16px auto;
+            padding: 20px;
+            border: 1px solid #293a4e;
+            border-radius: 18px;
+            background: linear-gradient(145deg, rgba(24, 37, 54, .96), rgba(14, 24, 37, .96));
+            box-shadow: 0 18px 55px rgba(0, 0, 0, .24)
+        }
+
+        .gamebar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin: 0 auto 12px;
+            max-width: 800px;
+            text-align: left
+        }
+
+        #levelLabel {
+            color: #eaf3ff;
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: .12em;
+            text-transform: uppercase
+        }
+
+        #power {
+            color: #75d8ef;
+            font-size: 13px;
+            font-weight: 650
+        }
+
+        .screen-frame {
+            width: 100%;
+            max-width: 800px;
+            margin: auto;
+            padding: 6px;
+            border: 1px solid #3b526c;
+            border-radius: 16px;
+            background: linear-gradient(145deg, #17263a, #0b121d);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .3), inset 0 1px rgba(255, 255, 255, .06)
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16/9;
+            margin: auto;
+            background: #111827;
+            border: 1px solid #354860;
+            border-radius: 10px;
+            box-shadow: inset 0 0 35px rgba(0, 0, 0, .3)
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            max-width: 800px;
+            margin: 13px auto 0;
+            color: #93a6bc;
+            font-size: 13px
+        }
+
+        .keyhint {
+            line-height: 1.6;
+            text-align: left
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 7px
+        }
+
+        button {
+            min-height: 40px;
+            padding: 10px 16px;
+            border: 1px solid #354961;
+            border-radius: 9px;
+            background: #1a293b;
+            color: #e5edf7;
+            cursor: pointer;
+            font: 700 13px/1 system-ui, sans-serif;
+            transition: transform .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            border-color: #57cee2;
+            background: #20384c;
+            box-shadow: 0 5px 16px rgba(26, 196, 222, .12)
+        }
+
+        button:focus-visible {
+            outline: 2px solid #53d9e8;
+            outline-offset: 3px
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: .42
+        }
+
+        #invis {
+            border-color: #287e91;
+            background: #123947;
+            color: #8beaff
+        }
+
+        #invis:disabled {
+            border-color: #354961;
+            background: #1a293b;
+            color: #93a6bc
+        }
+
+        #menu {
+            padding: 25px
+        }
+
+        #title {
+            margin: 0;
+            color: #f2f7ff;
+            font-size: 22px
+        }
+
+        #description {
+            margin: 8px 0 20px;
+            color: #9badc1;
+            font-size: 14px
+        }
+
+        #buttons {
+            max-width: 650px;
+            margin: auto
+        }
+
+        #buttons>button {
+            margin: 4px
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px
+        }
+
+        .level-button {
+            position: relative;
+            display: grid;
+            min-height: 74px;
+            place-content: center;
+            gap: 5px;
+            margin: 0;
+            padding: 8px;
+            border-color: #34475d;
+            background: linear-gradient(145deg, #1d3043, #162536);
+            text-align: center
+        }
+
+        .level-button .level-number {
+            font-size: 20px;
+            line-height: 1;
+            color: #e6f4ff
+        }
+
+        .level-button .level-state {
+            color: #7d94ad;
+            font-size: 10px;
+            font-weight: 750;
+            letter-spacing: .1em;
+            text-transform: uppercase
+        }
+
+        .level-button.unlocked {
+            border-color: #36778b
+        }
+
+        .level-button.unlocked .level-state {
+            color: #69d7e8
+        }
+
+        .level-button.current {
+            border-color: #54deed;
+            background: linear-gradient(145deg, #1a4554, #183247);
+            box-shadow: inset 0 0 0 1px rgba(84, 222, 237, .18), 0 0 18px rgba(55, 205, 224, .1)
+        }
+
+        .level-button.current .level-number {
+            color: #8df2f5
+        }
+
+        .level-button:disabled {
+            opacity: .52
+        }
+
+        @media(max-width:560px) {
+            body {
+                padding: 24px 12px
+            }
+
+            .panel {
+                padding: 14px;
+                border-radius: 14px
+            }
+
+            .gamebar {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 5px
+            }
+
+            .controls {
+                align-items: stretch;
+                flex-direction: column
+            }
+
+            .keyhint {
+                text-align: center
+            }
+
+            .actions button {
+                flex: 1
+            }
+
+            .grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 8px
+            }
+
+            .level-button {
+                min-height: 66px
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Invisibility Man</h1>
+    <p class="subtitle">Move unseen. Reach the exit.</p>
+    <div class="panel">
+        <div class="gamebar">
+            <div id="levelLabel">Invisibility Man</div>
+            <div id="power">Invisibility ready</div>
+        </div>
+        <div class="screen-frame">
+            <canvas id="board" width="800" height="450"
+                aria-label="Game screen: reach the diamond and avoid the guards">Your browser does not support the game
+                canvas.</canvas>
+        </div>
+        <div class="controls">
+            <div class="keyhint">MOVE <strong>WASD</strong> / <strong>ARROWS</strong><br>VANISH <strong>Q</strong> ·
+                PAUSE <strong>ESC</strong></div>
+            <div class="actions">
+                <button id="invis">Become Invisible · Q</button>
+                <button id="pause">Pause</button>
+                <button id="home">Level Select</button>
+            </div>
+        </div>
+    </div>
+    <div class="panel" id="menu">
+        <h2 id="title">Invisibility Man: Start</h2>
+        <p id="description">Reach the diamond without being spotted.</p>
+        <div id="buttons"><button id="start">Start</button></div>
+    </div>
+    <script>
+        const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
+        const W = 800, H = 450, TAU = Math.PI * 2;
+        let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {};
+        let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, raf = 0, nextMenuAction = 0;
+        const menuActions = new Map();
+        const buttonsArea = document.getElementById("buttons");
+        const playfieldTop = () => level >= 11 ? 125 : 25;
+        const playfieldBottom = () => level >= 11 ? 325 : 425;
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+        const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+        function roundedRect(x, y, width, height, radius) {
+            radius = Math.min(radius, width / 2, height / 2);
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+        function config(n) {
+            const count = n < 4 ? 1 : n < 7 ? 2 : n < 11 ? 3 : n < 16 ? 4 : 5;
+            return { count, speed: 75 + n * 8, range: 205 + n * 11, cone: .48 + n * .035 };
+        }
+        function menu(title, description, buttons) {
+            document.getElementById("menu").style.display = "block";
+            document.getElementById("title").textContent = title;
+            document.getElementById("description").textContent = description;
+            menuActions.clear();
+            buttonsArea.innerHTML = "";
+            buttons.forEach(([label, fn, id]) => {
+                const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+                if (id) b.id = id;
+                const actionId = String(++nextMenuAction);
+                menuActions.set(actionId, fn);
+                b.dataset.menuAction = actionId;
+                buttonsArea.appendChild(b);
+            });
+        }
+        function home() {
+            screen = "home"; cancelAnimationFrame(raf);
+            menu("Invisibility Man: Start", "Reach the diamond and avoid the guards!", [["Start", showLevels, "start"]]);
+            draw();
+        }
+        function showLevels() {
+            screen = "levels"; cancelAnimationFrame(raf);
+            document.getElementById("title").textContent = "Choose a Level";
+            document.getElementById("description").textContent = "Complete a level to unlock the next one.";
+            document.getElementById("menu").style.display = "block";
+            buttonsArea.innerHTML = "";
+            const grid = document.createElement("div"); grid.className = "grid";
+            for (let i = 1; i <= 20; i++) {
+                const isUnlocked = i <= unlocked, isCurrent = i === level;
+                const b = document.createElement("button"); b.type = "button"; b.className = "level-button" + (isUnlocked ? " unlocked" : "") + (isCurrent ? " current" : "");
+                b.disabled = !isUnlocked; b.setAttribute("aria-label", !isUnlocked ? "Level " + i + ", locked" : "Level " + i + (isCurrent ? ", current level" : ""));
+                b.dataset.level = String(i);
+                const number = document.createElement("span"); number.className = "level-number"; number.textContent = String(i);
+                const state = document.createElement("span"); state.className = "level-state"; state.textContent = !isUnlocked ? "Locked" : isCurrent ? "Current" : "Unlocked";
+                b.appendChild(number);
+                b.appendChild(state);
+                grid.appendChild(b);
+            }
+            buttonsArea.appendChild(grid);
+            draw();
+        }
+        function startLevel(n) {
+            level = n; const c = config(n); guards = [];
+            const positions = c.count === 1 ? [520] :
+                c.count === 2 ? [465, 625] :
+                    c.count === 3 ? [410, 530, 650] :
+                        c.count === 4 ? [390, 475, 560, 645] : [350, 425, 500, 575, 650];
+            for (let i = 0; i < c.count; i++) {
+                guards.push({
+                    x: positions[i], y: 225, angle: Math.PI + (i % 2 ? Math.PI / 2 : 0),
+                    spin: (i % 2 === 0 ? 1 : -1) * (0.55 + i * .075), speed: c.speed + i * 5,
+                    range: c.range, cone: c.cone, direction: i % 2 === 0 ? 1 : -1
+                });
+            }
+            player = { x: 65, y: 225, angle: 0 };
+            invisibleUntil = 0; cooldownUntil = 0;
+            spawnProtectionUntil = performance.now() + (level >= 11 ? 1000 : 0);
+            screen = "game"; document.getElementById("menu").style.display = "none";
+            document.getElementById("levelLabel").textContent = "Level " + level;
+            last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+        }
+        function pause() {
+            if (screen !== "game") return;
+            screen = "paused"; cancelAnimationFrame(raf);
+            menu("Paused", "Game paused.", [["Resume", resume], ["Home", home]]);
+        }
+        function resume() {
+            if (screen !== "paused") return;
+            screen = "game"; document.getElementById("menu").style.display = "none";
+            last = performance.now(); raf = requestAnimationFrame(loop);
+        }
+        function caught() {
+            if (screen !== "game") return;
+            screen = "caught"; cancelAnimationFrame(raf);
+            menu("You've been caught!", "A guard spotted you!", [["Try Again", () => startLevel(level)], ["Level Select", showLevels], ["Home", home]]);
+        }
+        function won() {
+            if (screen !== "game") return;
+            screen = "won"; cancelAnimationFrame(raf); unlocked = Math.max(unlocked, Math.min(20, level + 1));
+            const buttons = level < 20
+                ? [["Main Menu", () => startLevel(level + 1)], ["Level Select", showLevels]]
+                : [["Main Menu", showLevels], ["Play Again", () => startLevel(1)]];
+            menu(
+                level < 20 ? "Level completed: new level unlocked" : "Level completed!",
+                level < 20 ? "Level " + (level + 1) + " is now unlocked." : "You completed all 20 levels!",
+                buttons
+            );
+        }
+        function becomeInvisible() {
+            const now = performance.now();
+            if (screen !== "game" || now < cooldownUntil || now < invisibleUntil) return;
+            invisibleUntil = now + 3000; cooldownUntil = invisibleUntil + 5000;
+        }
+        function update(dt, now) {
+            let dx = 0, dy = 0, speed = 190 * dt;
+            if (keys.ArrowLeft || keys.a || keys.A) dx--;
+            if (keys.ArrowRight || keys.d || keys.D) dx++;
+            if (keys.ArrowUp || keys.w || keys.W) dy--;
+            if (keys.ArrowDown || keys.s || keys.S) dy++;
+            if (dx && dy) { dx *= .7071; dy *= .7071; }
+            if (dx || dy) player.angle = Math.atan2(dy, dx);
+            player.x = clamp(player.x + dx * speed, 30, 770);
+            player.y = clamp(player.y + dy * speed, playfieldTop() + 15, playfieldBottom() - 15);
+            for (const g of guards) {
+                // FULL 360 DEGREE ROTATION
+                g.angle = (g.angle + g.spin * dt + TAU) % TAU;
+                g.x += g.direction * g.speed * dt;
+                if (g.x > 690) { g.x = 690; g.direction = -1; }
+                if (g.x < 260) { g.x = 260; g.direction = 1; }
+                if (now >= invisibleUntil && now >= spawnProtectionUntil) {
+                    let vx = player.x - g.x, vy = player.y - g.y;
+                    let dist = Math.hypot(vx, vy), a = Math.atan2(vy, vx);
+                    if (dist < g.range && dist > 18 && Math.abs(angleDiff(a, g.angle)) < g.cone) { caught(); return; }
+                }
+            }
+            if (player.x > 735 && Math.abs(player.y - 225) < 35) won();
+        }
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = "#101827"; ctx.fillRect(0, 0, W, H);
+            const t = playfieldTop(), b = playfieldBottom();
+            ctx.fillStyle = "#253449"; ctx.fillRect(0, t, W, b - t);
+            ctx.fillStyle = "#64748b"; ctx.fillRect(0, t - 7, W, 7); ctx.fillRect(0, b, W, 7);
+            ctx.strokeStyle = "#526176"; ctx.lineWidth = 2; ctx.setLineDash([16, 14]);
+            ctx.beginPath(); ctx.moveTo(0, 225); ctx.lineTo(W, 225); ctx.stroke(); ctx.setLineDash([]);
+            // Diamond
+            ctx.save(); ctx.translate(750, 225); ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = "#36e5ff"; ctx.shadowColor = "#36e5ff"; ctx.shadowBlur = 18;
+            ctx.fillRect(-12, -12, 24, 24); ctx.restore(); ctx.shadowBlur = 0;
+            // Guards and their rotating vision cones
+            for (const g of guards) {
+                ctx.save(); ctx.translate(g.x, g.y);
+                ctx.fillStyle = "rgba(255,211,105,.19)";
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, g.range, g.angle - g.cone, g.angle + g.cone);
+                ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = "rgba(255,220,130,.28)";
+                ctx.beginPath(); ctx.arc(0, 0, g.range, g.angle - g.cone, g.angle + g.cone); ctx.stroke();
+                ctx.rotate(g.angle + Math.PI / 2);
+                ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(0, 4, 13, 11, 0, 0, TAU); ctx.fill();
+                ctx.fillStyle = "#912f3d"; roundedRect(-9, -7, 18, 18, 6); ctx.fill();
+                ctx.fillStyle = "#e85a5d"; roundedRect(-7, -8, 14, 12, 5); ctx.fill();
+                ctx.fillStyle = "#f1c6a4"; ctx.beginPath(); ctx.arc(0, -11, 6, 0, TAU); ctx.fill();
+                ctx.fillStyle = "#401f2b"; roundedRect(-6, -15, 12, 5, 3); ctx.fill();
+                ctx.fillStyle = "#fff0d6"; ctx.beginPath(); ctx.ellipse(3, -11, 2.1, 1.5, 0, 0, TAU); ctx.fill();
+                ctx.fillStyle = "#622c37"; roundedRect(-6, 8, 5, 4, 2); roundedRect(1, 8, 5, 4, 2); ctx.fill();
+                ctx.restore();
+            }
+            // Player
+            let invisible = performance.now() < invisibleUntil;
+            ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle + Math.PI / 2); ctx.globalAlpha = invisible ? .38 : 1;
+            ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(0, 4, 13, 11, 0, 0, TAU); ctx.fill();
+            ctx.fillStyle = invisible ? "#67c8d8" : "#2467ad"; roundedRect(-9, -7, 18, 18, 6); ctx.fill();
+            ctx.fillStyle = invisible ? "#b8f0ff" : "#58a6ff"; roundedRect(-7, -8, 14, 12, 5); ctx.fill();
+            ctx.fillStyle = invisible ? "#e1fbff" : "#f2c5a0"; ctx.beginPath(); ctx.arc(0, -11, 6, 0, TAU); ctx.fill();
+            ctx.fillStyle = invisible ? "#4a95a5" : "#173c68"; roundedRect(-6, -15, 12, 5, 3); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(3, -11, 2.1, 1.5, 0, 0, TAU); ctx.fill();
+            ctx.fillStyle = invisible ? "#316f7c" : "#173c68"; roundedRect(-6, 8, 5, 4, 2); roundedRect(1, 8, 5, 4, 2); ctx.fill();
+            ctx.restore();
+            ctx.fillStyle = "#fff"; ctx.font = "bold 13px system-ui";
+            ctx.fillText("START", 20, t - 14); ctx.fillText("DIAMOND", 705, t - 14);
+            const now = performance.now();
+            document.getElementById("power").textContent = now < invisibleUntil ?
+                "Invisible: " + ((invisibleUntil - now) / 1000).toFixed(1) + "s" :
+                now < cooldownUntil ? "Cooldown: " + Math.ceil((cooldownUntil - now) / 1000) + "s" :
+                    now < spawnProtectionUntil ? "Spawn shield: " + ((spawnProtectionUntil - now) / 1000).toFixed(1) + "s" :
+                        "Invisibility ready";
+            document.getElementById("invis").disabled = now < cooldownUntil || now < invisibleUntil;
+        }
+        function loop(now) {
+            if (screen !== "game") return;
+            let dt = Math.min(.04, (now - last) / 1000); last = now;
+            update(dt, now);
+            if (screen === "game") { draw(); raf = requestAnimationFrame(loop); }
+        }
+        window.addEventListener("keydown", e => {
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+            keys[e.key] = true; if (e.key.toLowerCase() === "q") becomeInvisible();
+            if (e.key === "Escape" && screen === "game") pause();
+        });
+        window.addEventListener("keyup", e => keys[e.key] = false);
+        buttonsArea.addEventListener("click", event => {
+            const button = event.target.closest("button");
+            if (!button || button.disabled) return;
+            if (button.dataset.menuAction) {
+                const action = menuActions.get(button.dataset.menuAction);
+                if (action) action();
+            } else if (button.dataset.level) {
+                startLevel(Number(button.dataset.level));
+            }
+        });
+        window.addEventListener("error", event => {
+            document.getElementById("menu").style.display = "block";
+            document.getElementById("title").textContent = "The game encountered an error";
+            document.getElementById("description").textContent = event.message || "Check the browser console for details.";
+        });
+        document.getElementById("home").onclick = showLevels;
+        document.getElementById("pause").onclick = () => screen === "game" ? pause() : screen === "paused" ? resume() : null;
+        document.getElementById("invis").onclick = becomeInvisible;
+        home();
+    </script>
+</body>
+
+</html>
