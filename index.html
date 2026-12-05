@@ -10,6 +10,12 @@
             box-sizing: border-box
         }
 
+        html,
+        body {
+            height: 100%;
+            overflow: hidden
+        }
+
         body {
             min-height: 100vh;
             background: radial-gradient(ellipse at 50% -18%, #20334b 0, #111a28 48%, #0b111b 100%);
@@ -69,6 +75,13 @@
             font-weight: 650
         }
 
+        #bossStatus {
+            display: none;
+            color: #ff9a9a;
+            font-size: 13px;
+            font-weight: 800
+        }
+
         .screen-frame {
             width: 100%;
             max-width: 800px;
@@ -93,9 +106,9 @@
         }
 
         .controls {
-            display: flex;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
             align-items: center;
-            justify-content: space-between;
             gap: 14px;
             max-width: 800px;
             margin: 13px auto 0;
@@ -104,11 +117,13 @@
         }
 
         .keyhint {
+            grid-column: 1;
             line-height: 1.6;
             text-align: left
         }
 
         .actions {
+            grid-column: 2;
             display: flex;
             flex-wrap: wrap;
             justify-content: center;
@@ -160,6 +175,78 @@
             padding: 25px
         }
 
+        body.home-screen #gamePanel {
+            display: none
+        }
+
+        body.home-screen #menu {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            border: 0;
+            border-radius: 0;
+            background: radial-gradient(ellipse at 50% 45%, #20334b 0, #111a28 58%, #0b111b 100%);
+            box-shadow: none
+        }
+
+        body.home-screen #title,
+        body.home-screen #description,
+        body.home-screen #buttons {
+            position: absolute;
+            left: 50%;
+            width: min(100% - 32px, 650px);
+            transform: translateX(-50%)
+        }
+
+        body.home-screen #title {
+            top: 34%;
+            font-size: clamp(24px, 5vw, 36px)
+        }
+
+        body.home-screen #description {
+            top: 43%;
+            margin: 0
+        }
+
+        body.home-screen #buttons {
+            top: 50%;
+            transform: translate(-50%, -50%)
+        }
+
+        body.home-screen #buttons button {
+            min-width: 150px;
+            min-height: 48px;
+            font-size: 15px
+        }
+
+        body.levels-screen>h1,
+        body.levels-screen>.subtitle,
+        body.levels-screen #gamePanel {
+            display: none
+        }
+
+        body.levels-screen #menu {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            z-index: 10;
+            width: min(calc(100% - 32px), 700px);
+            margin: 0;
+            transform: translate(-50%, -50%)
+        }
+
+        body.levels-screen #buttons {
+            width: 100%;
+            max-width: none
+        }
+
         #title {
             margin: 0;
             color: #f2f7ff;
@@ -173,8 +260,14 @@
         }
 
         #buttons {
+            display: flex;
+            justify-content: center;
             max-width: 650px;
             margin: auto
+        }
+
+        #buttons>.grid {
+            width: 100%
         }
 
         #buttons>button {
@@ -253,6 +346,7 @@
             }
 
             .controls {
+                display: flex;
                 align-items: stretch;
                 flex-direction: column
             }
@@ -273,6 +367,14 @@
             .level-button {
                 min-height: 66px
             }
+
+            body.levels-screen .grid {
+                gap: 6px
+            }
+
+            body.levels-screen .level-button {
+                min-height: 58px
+            }
         }
     </style>
 </head>
@@ -280,10 +382,11 @@
 <body>
     <h1>Invisibility Man</h1>
     <p class="subtitle">Move unseen. Reach the exit.</p>
-    <div class="panel">
+    <div class="panel" id="gamePanel">
         <div class="gamebar">
             <div id="levelLabel">Invisibility Man</div>
             <div id="power">Invisibility ready</div>
+            <div id="bossStatus" aria-live="polite"></div>
         </div>
         <div class="screen-frame">
             <canvas id="board" width="800" height="450"
@@ -292,9 +395,10 @@
         </div>
         <div class="controls">
             <div class="keyhint">MOVE <strong>WASD</strong> / <strong>ARROWS</strong><br>VANISH <strong>Q</strong> ·
-                PAUSE <strong>ESC</strong></div>
+                PAUSE <strong>ESC</strong><br>BOSS SWORD <strong>SPACE</strong></div>
             <div class="actions">
                 <button id="invis">Become Invisible · Q</button>
+                <button id="sword" style="display:none">Swing Sword · Space</button>
                 <button id="pause">Pause</button>
                 <button id="home">Level Select</button>
             </div>
@@ -308,8 +412,8 @@
     <script>
         const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
         const W = 800, H = 450, TAU = Math.PI * 2;
-        let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {};
-        let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, raf = 0, nextMenuAction = 0;
+        let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {}, boss = null, yellowBoss = null, bossFight = false, playerHp = 5;
+        let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, swordCooldownUntil = 0, swordSwingUntil = 0, raf = 0, nextMenuAction = 0;
         const menuActions = new Map();
         const buttonsArea = document.getElementById("buttons");
         const playfieldTop = () => level >= 11 ? 125 : 25;
@@ -331,6 +435,7 @@
             ctx.closePath();
         }
         function config(n) {
+            if (n === 10 || n === 20) return { count: 0, speed: 0, range: 0, cone: 0 };
             const count = n < 4 ? 1 : n < 7 ? 2 : n < 11 ? 3 : n < 16 ? 4 : 5;
             return { count, speed: 75 + n * 8, range: 205 + n * 11, cone: .48 + n * .035 };
         }
@@ -350,11 +455,15 @@
             });
         }
         function home() {
+            document.body.classList.remove("levels-screen");
+            document.body.classList.add("home-screen");
             screen = "home"; cancelAnimationFrame(raf);
             menu("Invisibility Man: Start", "Reach the diamond and avoid the guards!", [["Start", showLevels, "start"]]);
             draw();
         }
         function showLevels() {
+            document.body.classList.remove("home-screen");
+            document.body.classList.add("levels-screen");
             screen = "levels"; cancelAnimationFrame(raf);
             document.getElementById("title").textContent = "Choose a Level";
             document.getElementById("description").textContent = "Complete a level to unlock the next one.";
@@ -376,7 +485,9 @@
             draw();
         }
         function startLevel(n) {
+            document.body.classList.remove("home-screen", "levels-screen");
             level = n; const c = config(n); guards = [];
+            boss = null; yellowBoss = null; bossFight = n === 10 || n === 20; playerHp = 5;
             const positions = c.count === 1 ? [520] :
                 c.count === 2 ? [465, 625] :
                     c.count === 3 ? [410, 530, 650] :
@@ -391,8 +502,24 @@
             player = { x: 65, y: 225, angle: 0 };
             invisibleUntil = 0; cooldownUntil = 0;
             spawnProtectionUntil = performance.now() + (level >= 11 ? 1000 : 0);
+            swordCooldownUntil = 0; swordSwingUntil = 0;
+            if (bossFight) {
+                const now = performance.now();
+                boss = {
+                    x: level === 20 ? 320 : 400, y: 225, radius: 48, hp: 50, maxHp: 50,
+                    laserCooldown: 7000, nextLaserAt: now + 1500, telegraphStartedAt: 0, laser: null, color: "red"
+                };
+                if (level === 20) {
+                    yellowBoss = {
+                        x: 500, y: 225, radius: 48, hp: 20, maxHp: 20,
+                        laserCooldown: 3000, nextLaserAt: now + 1500, telegraphStartedAt: 0, laser: null, color: "yellow"
+                    };
+                }
+            }
             screen = "game"; document.getElementById("menu").style.display = "none";
             document.getElementById("levelLabel").textContent = "Level " + level;
+            document.getElementById("bossStatus").style.display = bossFight ? "block" : "none";
+            document.getElementById("sword").style.display = bossFight ? "inline-block" : "none";
             last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
         }
         function pause() {
@@ -408,13 +535,13 @@
         function caught() {
             if (screen !== "game") return;
             screen = "caught"; cancelAnimationFrame(raf);
-            menu("You've been caught!", "A guard spotted you!", [["Try Again", () => startLevel(level)], ["Level Select", showLevels], ["Home", home]]);
+            menu("You've been caught!", "Press Enter to try again.", [["Level Select", showLevels], ["Home", home]]);
         }
         function won() {
             if (screen !== "game") return;
             screen = "won"; cancelAnimationFrame(raf); unlocked = Math.max(unlocked, Math.min(20, level + 1));
             const buttons = level < 20
-                ? [["Main Menu", () => startLevel(level + 1)], ["Level Select", showLevels]]
+                ? [["Next Level", () => startLevel(level + 1)], ["Level Select", showLevels]]
                 : [["Main Menu", showLevels], ["Play Again", () => startLevel(1)]];
             menu(
                 level < 20 ? "Level completed: new level unlocked" : "Level completed!",
@@ -422,10 +549,30 @@
                 buttons
             );
         }
+        function swingSword() {
+            const now = performance.now();
+            if (screen !== "game" || !bossFight || now < swordCooldownUntil) return;
+            swordCooldownUntil = now + 3000;
+            swordSwingUntil = now + 350;
+            for (const target of [boss, yellowBoss]) {
+                if (target && target.hp > 0 && Math.hypot(player.x - target.x, player.y - target.y) <= target.radius + 78) {
+                    target.hp = Math.max(0, target.hp - 5);
+                    if (target === yellowBoss && target.hp === 0) yellowBoss = null;
+                }
+            }
+            if (boss && boss.hp === 0 && !yellowBoss) won();
+        }
+        function distanceToSegment(px, py, x1, y1, x2, y2) {
+            const dx = x2 - x1, dy = y2 - y1;
+            const lengthSquared = dx * dx + dy * dy;
+            const t = lengthSquared ? clamp(((px - x1) * dx + (py - y1) * dy) / lengthSquared, 0, 1) : 0;
+            return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+        }
         function becomeInvisible() {
             const now = performance.now();
             if (screen !== "game" || now < cooldownUntil || now < invisibleUntil) return;
-            invisibleUntil = now + 3000; cooldownUntil = invisibleUntil + 5000;
+            invisibleUntil = now + 3000;
+            cooldownUntil = now + (boss ? 4000 : 8000);
         }
         function update(dt, now) {
             let dx = 0, dy = 0, speed = 190 * dt;
@@ -435,8 +582,14 @@
             if (keys.ArrowDown || keys.s || keys.S) dy++;
             if (dx && dy) { dx *= .7071; dy *= .7071; }
             if (dx || dy) player.angle = Math.atan2(dy, dx);
-            player.x = clamp(player.x + dx * speed, 30, 770);
-            player.y = clamp(player.y + dy * speed, playfieldTop() + 15, playfieldBottom() - 15);
+            const nextX = clamp(player.x + dx * speed, 30, 770);
+            const nextY = clamp(player.y + dy * speed, playfieldTop() + 15, playfieldBottom() - 15);
+            const collidesWithRedBoss = boss && boss.hp > 0 && Math.hypot(nextX - boss.x, nextY - boss.y) < boss.radius + 16;
+            const collidesWithYellowBoss = yellowBoss && Math.hypot(nextX - yellowBoss.x, nextY - yellowBoss.y) < yellowBoss.radius + 16;
+            if (!bossFight || (!collidesWithRedBoss && !collidesWithYellowBoss)) {
+                player.x = nextX;
+                player.y = nextY;
+            }
             for (const g of guards) {
                 // FULL 360 DEGREE ROTATION
                 g.angle = (g.angle + g.spin * dt + TAU) % TAU;
@@ -449,9 +602,43 @@
                     if (dist < g.range && dist > 18 && Math.abs(angleDiff(a, g.angle)) < g.cone) { caught(); return; }
                 }
             }
-            if (player.x > 735 && Math.abs(player.y - 225) < 35) won();
+            for (const target of [boss, yellowBoss]) {
+                if (!target || target.hp <= 0) continue;
+                if (target.laser && now >= target.laser.until) target.laser = null;
+                if (target.laser && now < target.laser.until && now >= invisibleUntil && !target.laser.hit) {
+                    const laserEndX = target.x + Math.cos(target.laser.angle) * 1000;
+                    const laserEndY = target.y + Math.sin(target.laser.angle) * 1000;
+                    if (distanceToSegment(player.x, player.y, target.x, target.y, laserEndX, laserEndY) < 19) {
+                        if (target === boss) {
+                            caught();
+                            return;
+                        }
+                        playerHp = Math.max(0, playerHp - 1);
+                        target.laser.hit = true;
+                        if (playerHp === 0) {
+                            caught();
+                            return;
+                        }
+                    }
+                }
+                if (!target.laser && !target.telegraphStartedAt && now >= target.nextLaserAt) {
+                    target.telegraphStartedAt = now;
+                }
+                if (target.telegraphStartedAt && now - target.telegraphStartedAt >= 1200) {
+                    target.laser = {
+                        angle: Math.atan2(player.y - target.y, player.x - target.x),
+                        until: now + 650,
+                        hit: false
+                    };
+                    target.nextLaserAt = now + target.laserCooldown;
+                    target.telegraphStartedAt = 0;
+                }
+            }
+            if (bossFight && boss && boss.hp === 0 && !yellowBoss) won();
+            if (!bossFight && player.x > 735 && Math.abs(player.y - 225) < 35) won();
         }
         function draw() {
+            const now = performance.now();
             ctx.clearRect(0, 0, W, H);
             ctx.fillStyle = "#101827"; ctx.fillRect(0, 0, W, H);
             const t = playfieldTop(), b = playfieldBottom();
@@ -459,10 +646,55 @@
             ctx.fillStyle = "#64748b"; ctx.fillRect(0, t - 7, W, 7); ctx.fillRect(0, b, W, 7);
             ctx.strokeStyle = "#526176"; ctx.lineWidth = 2; ctx.setLineDash([16, 14]);
             ctx.beginPath(); ctx.moveTo(0, 225); ctx.lineTo(W, 225); ctx.stroke(); ctx.setLineDash([]);
-            // Diamond
-            ctx.save(); ctx.translate(750, 225); ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = "#36e5ff"; ctx.shadowColor = "#36e5ff"; ctx.shadowBlur = 18;
-            ctx.fillRect(-12, -12, 24, 24); ctx.restore(); ctx.shadowBlur = 0;
+            if (!bossFight) {
+                ctx.save(); ctx.translate(750, 225); ctx.rotate(Math.PI / 4);
+                ctx.fillStyle = "#36e5ff"; ctx.shadowColor = "#36e5ff"; ctx.shadowBlur = 18;
+                ctx.fillRect(-12, -12, 24, 24); ctx.restore(); ctx.shadowBlur = 0;
+            }
+            for (const target of [boss, yellowBoss]) {
+                if (!target || target.hp <= 0) continue;
+                const yellow = target.color === "yellow";
+                const beamColor = yellow ? "#ffe34a" : "#ff2438";
+                const beamCore = yellow ? "#fff9c4" : "#fff1f2";
+                if (target.telegraphStartedAt) {
+                    const elapsed = now - target.telegraphStartedAt;
+                    const flash = Math.floor(elapsed / 400);
+                    if (flash < 3 && elapsed % 400 < 230) {
+                        ctx.strokeStyle = yellow ? "#fff176" : "#ffe66b"; ctx.lineWidth = 6;
+                        ctx.shadowColor = yellow ? "#ffe34a" : "#ffcc33"; ctx.shadowBlur = 22;
+                        ctx.beginPath(); ctx.arc(target.x, target.y, target.radius + 13 + flash * 8, 0, TAU); ctx.stroke();
+                        ctx.shadowBlur = 0;
+                    }
+                    ctx.fillStyle = yellow ? "#fff176" : "#ffe66b"; ctx.font = "bold 15px system-ui";
+                    ctx.fillText((yellow ? "YELLOW" : "RED") + " LASER " + Math.min(3, flash + 1) + "/3",
+                        target.x - 76, target.y - target.radius - 24);
+                }
+                if (target.laser) {
+                    const endX = target.x + Math.cos(target.laser.angle) * 1000;
+                    const endY = target.y + Math.sin(target.laser.angle) * 1000;
+                    ctx.save(); ctx.strokeStyle = beamColor; ctx.lineWidth = 24;
+                    ctx.shadowColor = beamColor; ctx.shadowBlur = 28;
+                    ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(endX, endY); ctx.stroke();
+                    ctx.strokeStyle = beamCore; ctx.lineWidth = 5; ctx.shadowBlur = 0;
+                    ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(endX, endY); ctx.stroke(); ctx.restore();
+                }
+                const outerColor = yellow ? "#a88608" : "#a90f25";
+                const innerColor = yellow ? "#f5cf25" : "#ed263b";
+                const featureColor = yellow ? "#65520a" : "#57101c";
+                ctx.save(); ctx.translate(target.x, target.y);
+                ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.beginPath(); ctx.arc(5, 7, target.radius + 5, 0, TAU); ctx.fill();
+                ctx.fillStyle = outerColor; ctx.beginPath(); ctx.arc(0, 0, target.radius + 3, 0, TAU); ctx.fill();
+                ctx.fillStyle = innerColor; ctx.beginPath(); ctx.arc(0, 0, target.radius - 3, 0, TAU); ctx.fill();
+                ctx.fillStyle = featureColor; ctx.beginPath(); ctx.ellipse(-17, -8, 7, 10, -.25, 0, TAU); ctx.ellipse(17, -8, 7, 10, .25, 0, TAU); ctx.fill();
+                ctx.fillStyle = "#fff9c4"; ctx.beginPath(); ctx.arc(-17, -8, 3, 0, TAU); ctx.arc(17, -8, 3, 0, TAU); ctx.fill();
+                ctx.fillStyle = featureColor; ctx.fillRect(-20, 15, 40, 5);
+                ctx.restore();
+                const barWidth = 100, barX = target.x - barWidth / 2, barY = target.y - target.radius - 20;
+                ctx.fillStyle = "#3a1720"; ctx.fillRect(barX, barY, barWidth, 8);
+                ctx.fillStyle = yellow ? "#ffe34a" : "#ff5264";
+                ctx.fillRect(barX, barY, barWidth * target.hp / target.maxHp, 8);
+                ctx.strokeStyle = "#ffd1d5"; ctx.lineWidth = 1; ctx.strokeRect(barX, barY, barWidth, 8);
+            }
             // Guards and their rotating vision cones
             for (const g of guards) {
                 ctx.save(); ctx.translate(g.x, g.y);
@@ -492,15 +724,39 @@
             ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(3, -11, 2.1, 1.5, 0, 0, TAU); ctx.fill();
             ctx.fillStyle = invisible ? "#316f7c" : "#173c68"; roundedRect(-6, 8, 5, 4, 2); roundedRect(1, 8, 5, 4, 2); ctx.fill();
             ctx.restore();
+            if (bossFight && now < swordSwingUntil) {
+                ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
+                ctx.strokeStyle = "#eff8ff"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.shadowColor = "#8beaff"; ctx.shadowBlur = 10;
+                ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(76, 0); ctx.stroke();
+                ctx.strokeStyle = "#d5a84e"; ctx.lineWidth = 7; ctx.shadowBlur = 0;
+                ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(28, 0); ctx.stroke();
+                ctx.restore();
+            }
             ctx.fillStyle = "#fff"; ctx.font = "bold 13px system-ui";
-            ctx.fillText("START", 20, t - 14); ctx.fillText("DIAMOND", 705, t - 14);
-            const now = performance.now();
+            if (!bossFight) {
+                ctx.fillText("START", 20, t - 14); ctx.fillText("DIAMOND", 705, t - 14);
+            }
             document.getElementById("power").textContent = now < invisibleUntil ?
                 "Invisible: " + ((invisibleUntil - now) / 1000).toFixed(1) + "s" :
                 now < cooldownUntil ? "Cooldown: " + Math.ceil((cooldownUntil - now) / 1000) + "s" :
                     now < spawnProtectionUntil ? "Spawn shield: " + ((spawnProtectionUntil - now) / 1000).toFixed(1) + "s" :
                         "Invisibility ready";
             document.getElementById("invis").disabled = now < cooldownUntil || now < invisibleUntil;
+            if (bossFight) {
+                const formatBossStatus = (target, name) => {
+                    if (!target || target.hp <= 0) return name + " defeated";
+                    const laserStatus = target.laser ? "LASER!" :
+                        target.telegraphStartedAt ? "Warning " + Math.min(3, Math.floor((now - target.telegraphStartedAt) / 400) + 1) + "/3" :
+                            "Laser " + Math.max(0, (target.nextLaserAt - now) / 1000).toFixed(1) + "s";
+                    return name + " " + target.hp + "/" + target.maxHp + " · " + laserStatus;
+                };
+                const swordStatus = now >= swordCooldownUntil ? "Sword ready" : "Sword " + ((swordCooldownUntil - now) / 1000).toFixed(1) + "s";
+                const yellowStatus = level === 20 ? " · " + formatBossStatus(yellowBoss, "Yellow") : "";
+                const healthStatus = level === 20 ? " · Player " + playerHp + "/5 HP" : "";
+                document.getElementById("bossStatus").textContent =
+                    formatBossStatus(boss, "Red") + yellowStatus + healthStatus + " · " + swordStatus;
+                document.getElementById("sword").disabled = now < swordCooldownUntil;
+            }
         }
         function loop(now) {
             if (screen !== "game") return;
@@ -510,6 +766,15 @@
         }
         window.addEventListener("keydown", e => {
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+            if (e.key === " " && screen === "game" && boss && !e.repeat) {
+                swingSword();
+                return;
+            }
+            if (e.key === "Enter" && screen === "caught" && !e.repeat) {
+                e.preventDefault();
+                startLevel(level);
+                return;
+            }
             keys[e.key] = true; if (e.key.toLowerCase() === "q") becomeInvisible();
             if (e.key === "Escape" && screen === "game") pause();
         });
@@ -532,6 +797,7 @@
         document.getElementById("home").onclick = showLevels;
         document.getElementById("pause").onclick = () => screen === "game" ? pause() : screen === "paused" ? resume() : null;
         document.getElementById("invis").onclick = becomeInvisible;
+        document.getElementById("sword").onclick = swingSword;
         home();
     </script>
 </body>
