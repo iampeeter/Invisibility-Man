@@ -238,7 +238,9 @@
             left: 50%;
             z-index: 10;
             width: min(calc(100% - 32px), 700px);
+            max-height: calc(100dvh - 24px);
             margin: 0;
+            overflow-y: auto;
             transform: translate(-50%, -50%)
         }
 
@@ -412,14 +414,27 @@
     <script>
         const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
         const W = 800, H = 450, TAU = Math.PI * 2;
-        let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {}, boss = null, yellowBoss = null, bossFight = false, playerHp = 5;
-        let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, swordCooldownUntil = 0, swordSwingUntil = 0, raf = 0, nextMenuAction = 0;
+        let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {}, boss = null, yellowBoss = null, blueBoss = null, bossFight = false, playerHp = 5;
+        let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, swordCooldownUntil = 0, swordSwingUntil = 0, bossShieldUntil = 0, raf = 0, nextMenuAction = 0;
         const menuActions = new Map();
         const buttonsArea = document.getElementById("buttons");
         const playfieldTop = () => level >= 11 ? 125 : 25;
         const playfieldBottom = () => level >= 11 ? 325 : 425;
+        const isCurvedLevel = () => level >= 21 && level < 30;
+        const pathCenterY = x => 225 + 88 * Math.sin(((clamp(x, 30, 770) - 30) / 740) * TAU);
+        const pathHalfWidth = () => level >= 26 ? 54 : 62;
         const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
         const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+        function staysInsideCurvedPath(x1, y1, x2, y2) {
+            const steps = Math.max(2, Math.ceil(Math.abs(x2 - x1) / 12));
+            for (let i = 0; i <= steps; i++) {
+                const progress = i / steps;
+                const x = x1 + (x2 - x1) * progress;
+                const y = y1 + (y2 - y1) * progress;
+                if (Math.abs(y - pathCenterY(x)) > pathHalfWidth()) return false;
+            }
+            return true;
+        }
         function roundedRect(x, y, width, height, radius) {
             radius = Math.min(radius, width / 2, height / 2);
             ctx.beginPath();
@@ -435,7 +450,9 @@
             ctx.closePath();
         }
         function config(n) {
-            if (n === 10 || n === 20) return { count: 0, speed: 0, range: 0, cone: 0 };
+            if (n === 10 || n === 20 || n === 30) return { count: 0, speed: 0, range: 0, cone: 0 };
+            if (n >= 21 && n <= 25) return { count: 6, speed: 75 + n * 8, range: 205 + n * 11, cone: .48 + n * .035 };
+            if (n >= 26 && n <= 30) return { count: 7, speed: 75 + n * 8, range: 205 + n * 11, cone: .48 + n * .035 };
             const count = n < 4 ? 1 : n < 7 ? 2 : n < 11 ? 3 : n < 16 ? 4 : 5;
             return { count, speed: 75 + n * 8, range: 205 + n * 11, cone: .48 + n * .035 };
         }
@@ -470,7 +487,7 @@
             document.getElementById("menu").style.display = "block";
             buttonsArea.innerHTML = "";
             const grid = document.createElement("div"); grid.className = "grid";
-            for (let i = 1; i <= 20; i++) {
+            for (let i = 1; i <= 30; i++) {
                 const isUnlocked = i <= unlocked, isCurrent = i === level;
                 const b = document.createElement("button"); b.type = "button"; b.className = "level-button" + (isUnlocked ? " unlocked" : "") + (isCurrent ? " current" : "");
                 b.disabled = !isUnlocked; b.setAttribute("aria-label", !isUnlocked ? "Level " + i + ", locked" : "Level " + i + (isCurrent ? ", current level" : ""));
@@ -487,34 +504,38 @@
         function startLevel(n) {
             document.body.classList.remove("home-screen", "levels-screen");
             level = n; const c = config(n); guards = [];
-            boss = null; yellowBoss = null; bossFight = n === 10 || n === 20; playerHp = 5;
+            boss = null; yellowBoss = null; blueBoss = null; bossFight = n === 10 || n === 20 || n === 30; playerHp = 5;
             const positions = c.count === 1 ? [520] :
                 c.count === 2 ? [465, 625] :
                     c.count === 3 ? [410, 530, 650] :
-                        c.count === 4 ? [390, 475, 560, 645] : [350, 425, 500, 575, 650];
+                        c.count === 4 ? [390, 475, 560, 645] :
+                            c.count === 5 ? [350, 425, 500, 575, 650] :
+                                c.count === 6 ? [280, 360, 440, 520, 600, 680] : [270, 340, 410, 480, 550, 620, 690];
             for (let i = 0; i < c.count; i++) {
                 guards.push({
-                    x: positions[i], y: 225, angle: Math.PI + (i % 2 ? Math.PI / 2 : 0),
+                    x: positions[i], y: isCurvedLevel() ? pathCenterY(positions[i]) : 225,
+                    angle: isCurvedLevel() ? 0 : Math.PI + (i % 2 ? Math.PI / 2 : 0),
                     spin: (i % 2 === 0 ? 1 : -1) * (0.55 + i * .075), speed: c.speed + i * 5,
                     range: c.range, cone: c.cone, direction: i % 2 === 0 ? 1 : -1
                 });
             }
-            player = { x: 65, y: 225, angle: 0 };
+            player = { x: 65, y: isCurvedLevel() ? pathCenterY(65) : 225, angle: 0 };
             invisibleUntil = 0; cooldownUntil = 0;
-            spawnProtectionUntil = performance.now() + (level >= 11 ? 1000 : 0);
-            swordCooldownUntil = 0; swordSwingUntil = 0;
+            spawnProtectionUntil = performance.now() + (level >= 11 && level <= 20 ? 1000 : 0);
+            swordCooldownUntil = 0; swordSwingUntil = 0; bossShieldUntil = 0;
             if (bossFight) {
                 const now = performance.now();
                 boss = {
-                    x: level === 20 ? 320 : 400, y: 225, radius: 48, hp: 50, maxHp: 50,
+                    x: level === 20 ? 320 : level === 30 ? 240 : 400, y: 225, radius: 48, hp: 50, maxHp: 50,
                     laserCooldown: 7000, nextLaserAt: now + 1500, telegraphStartedAt: 0, laser: null, color: "red"
                 };
-                if (level === 20) {
+                if (level === 20 || level === 30) {
                     yellowBoss = {
-                        x: 500, y: 225, radius: 48, hp: 20, maxHp: 20,
+                        x: level === 30 ? 560 : 500, y: 225, radius: 48, hp: 20, maxHp: 20,
                         laserCooldown: 3000, nextLaserAt: now + 1500, telegraphStartedAt: 0, laser: null, color: "yellow"
                     };
                 }
+                if (level === 30) blueBoss = { x: 400, y: 225, radius: 48, hp: 2, maxHp: 2, color: "blue" };
             }
             screen = "game"; document.getElementById("menu").style.display = "none";
             document.getElementById("levelLabel").textContent = "Level " + level;
@@ -539,28 +560,31 @@
         }
         function won() {
             if (screen !== "game") return;
-            screen = "won"; cancelAnimationFrame(raf); unlocked = Math.max(unlocked, Math.min(20, level + 1));
-            const buttons = level < 20
+            screen = "won"; cancelAnimationFrame(raf); unlocked = Math.max(unlocked, Math.min(30, level + 1));
+            const buttons = level < 30
                 ? [["Next Level", () => startLevel(level + 1)], ["Level Select", showLevels]]
                 : [["Main Menu", showLevels], ["Play Again", () => startLevel(1)]];
             menu(
-                level < 20 ? "Level completed: new level unlocked" : "Level completed!",
-                level < 20 ? "Level " + (level + 1) + " is now unlocked." : "You completed all 20 levels!",
+                level < 30 ? "Level completed: new level unlocked" : "Level completed!",
+                level < 30 ? "Level " + (level + 1) + " is now unlocked." : "You completed all 30 levels!",
                 buttons
             );
         }
         function swingSword() {
             const now = performance.now();
-            if (screen !== "game" || !bossFight || now < swordCooldownUntil) return;
+            if (screen !== "game" || !bossFight || now < invisibleUntil || now < swordCooldownUntil) return;
             swordCooldownUntil = now + 3000;
             swordSwingUntil = now + 350;
-            for (const target of [boss, yellowBoss]) {
-                if (target && target.hp > 0 && Math.hypot(player.x - target.x, player.y - target.y) <= target.radius + 78) {
-                    target.hp = Math.max(0, target.hp - 5);
-                    if (target === yellowBoss && target.hp === 0) yellowBoss = null;
-                }
+            for (const target of [boss, yellowBoss, blueBoss]) {
+                if (!target || target.hp <= 0 || Math.hypot(player.x - target.x, player.y - target.y) > target.radius + 78) continue;
+                if (target === blueBoss && (boss.hp > 0 || yellowBoss)) continue;
+                if (level === 30 && target !== blueBoss && now < bossShieldUntil) continue;
+                target.hp = Math.max(0, target.hp - 5);
+                if (level === 30 && target !== blueBoss) bossShieldUntil = now + 3000;
+                if (target === yellowBoss && target.hp === 0) yellowBoss = null;
+                if (target === blueBoss && target.hp === 0) blueBoss = null;
             }
-            if (boss && boss.hp === 0 && !yellowBoss) won();
+            if (boss && boss.hp === 0 && !yellowBoss && !blueBoss) won();
         }
         function distanceToSegment(px, py, x1, y1, x2, y2) {
             const dx = x2 - x1, dy = y2 - y1;
@@ -583,10 +607,13 @@
             if (dx && dy) { dx *= .7071; dy *= .7071; }
             if (dx || dy) player.angle = Math.atan2(dy, dx);
             const nextX = clamp(player.x + dx * speed, 30, 770);
-            const nextY = clamp(player.y + dy * speed, playfieldTop() + 15, playfieldBottom() - 15);
+            const nextY = isCurvedLevel()
+                ? clamp(player.y + dy * speed, pathCenterY(nextX) - pathHalfWidth() + 15, pathCenterY(nextX) + pathHalfWidth() - 15)
+                : clamp(player.y + dy * speed, playfieldTop() + 15, playfieldBottom() - 15);
             const collidesWithRedBoss = boss && boss.hp > 0 && Math.hypot(nextX - boss.x, nextY - boss.y) < boss.radius + 16;
             const collidesWithYellowBoss = yellowBoss && Math.hypot(nextX - yellowBoss.x, nextY - yellowBoss.y) < yellowBoss.radius + 16;
-            if (!bossFight || (!collidesWithRedBoss && !collidesWithYellowBoss)) {
+            const collidesWithBlueBoss = blueBoss && Math.hypot(nextX - blueBoss.x, nextY - blueBoss.y) < blueBoss.radius + 16;
+            if (!bossFight || (!collidesWithRedBoss && !collidesWithYellowBoss && !collidesWithBlueBoss)) {
                 player.x = nextX;
                 player.y = nextY;
             }
@@ -596,10 +623,12 @@
                 g.x += g.direction * g.speed * dt;
                 if (g.x > 690) { g.x = 690; g.direction = -1; }
                 if (g.x < 260) { g.x = 260; g.direction = 1; }
+                if (isCurvedLevel()) g.y = pathCenterY(g.x);
                 if (now >= invisibleUntil && now >= spawnProtectionUntil) {
                     let vx = player.x - g.x, vy = player.y - g.y;
                     let dist = Math.hypot(vx, vy), a = Math.atan2(vy, vx);
-                    if (dist < g.range && dist > 18 && Math.abs(angleDiff(a, g.angle)) < g.cone) { caught(); return; }
+                    const hasLineOfSight = !isCurvedLevel() || staysInsideCurvedPath(g.x, g.y, player.x, player.y);
+                    if (dist < g.range && dist > 18 && Math.abs(angleDiff(a, g.angle)) < g.cone && hasLineOfSight) { caught(); return; }
                 }
             }
             for (const target of [boss, yellowBoss]) {
@@ -634,29 +663,69 @@
                     target.telegraphStartedAt = 0;
                 }
             }
-            if (bossFight && boss && boss.hp === 0 && !yellowBoss) won();
-            if (!bossFight && player.x > 735 && Math.abs(player.y - 225) < 35) won();
+            if (bossFight && boss && boss.hp === 0 && !yellowBoss && !blueBoss) won();
+            const exitY = isCurvedLevel() ? pathCenterY(750) : 225;
+            if (!bossFight && player.x > 735 && Math.abs(player.y - exitY) < 35) won();
         }
         function draw() {
             const now = performance.now();
             ctx.clearRect(0, 0, W, H);
             ctx.fillStyle = "#101827"; ctx.fillRect(0, 0, W, H);
             const t = playfieldTop(), b = playfieldBottom();
-            ctx.fillStyle = "#253449"; ctx.fillRect(0, t, W, b - t);
-            ctx.fillStyle = "#64748b"; ctx.fillRect(0, t - 7, W, 7); ctx.fillRect(0, b, W, 7);
-            ctx.strokeStyle = "#526176"; ctx.lineWidth = 2; ctx.setLineDash([16, 14]);
-            ctx.beginPath(); ctx.moveTo(0, 225); ctx.lineTo(W, 225); ctx.stroke(); ctx.setLineDash([]);
+            if (isCurvedLevel()) {
+                const halfWidth = pathHalfWidth();
+                ctx.fillStyle = "#253449";
+                ctx.beginPath();
+                for (let x = 0; x <= W; x += 10) {
+                    const y = pathCenterY(x) - halfWidth;
+                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                for (let x = W; x >= 0; x -= 10) ctx.lineTo(x, pathCenterY(x) + halfWidth);
+                ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = "#64748b"; ctx.lineWidth = 7; ctx.setLineDash([]);
+                for (const edge of [-halfWidth, halfWidth]) {
+                    ctx.beginPath();
+                    for (let x = 0; x <= W; x += 10) {
+                        const y = pathCenterY(x) + edge;
+                        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                    }
+                    ctx.stroke();
+                }
+                ctx.strokeStyle = "#526176"; ctx.lineWidth = 2; ctx.setLineDash([16, 14]);
+                ctx.beginPath();
+                for (let x = 0; x <= W; x += 10) {
+                    const y = pathCenterY(x);
+                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.stroke(); ctx.setLineDash([]);
+            } else {
+                ctx.fillStyle = "#253449"; ctx.fillRect(0, t, W, b - t);
+                ctx.fillStyle = "#64748b"; ctx.fillRect(0, t - 7, W, 7); ctx.fillRect(0, b, W, 7);
+                ctx.strokeStyle = "#526176"; ctx.lineWidth = 2; ctx.setLineDash([16, 14]);
+                ctx.beginPath(); ctx.moveTo(0, 225); ctx.lineTo(W, 225); ctx.stroke(); ctx.setLineDash([]);
+            }
             if (!bossFight) {
-                ctx.save(); ctx.translate(750, 225); ctx.rotate(Math.PI / 4);
+                const exitY = isCurvedLevel() ? pathCenterY(750) : 225;
+                ctx.save(); ctx.translate(750, exitY); ctx.rotate(Math.PI / 4);
                 ctx.fillStyle = "#36e5ff"; ctx.shadowColor = "#36e5ff"; ctx.shadowBlur = 18;
                 ctx.fillRect(-12, -12, 24, 24); ctx.restore(); ctx.shadowBlur = 0;
             }
-            for (const target of [boss, yellowBoss]) {
+            for (const target of [boss, yellowBoss, blueBoss]) {
                 if (!target || target.hp <= 0) continue;
                 const yellow = target.color === "yellow";
+                const blue = target.color === "blue";
                 const beamColor = yellow ? "#ffe34a" : "#ff2438";
                 const beamCore = yellow ? "#fff9c4" : "#fff1f2";
-                if (target.telegraphStartedAt) {
+                if (level === 30 && !blue && now < bossShieldUntil) {
+                    ctx.save();
+                    ctx.fillStyle = "rgba(70,160,255,.16)";
+                    ctx.strokeStyle = "rgba(105,190,255,.9)";
+                    ctx.lineWidth = 4;
+                    ctx.shadowColor = "#48a9ff"; ctx.shadowBlur = 20;
+                    ctx.beginPath(); ctx.arc(target.x, target.y, target.radius + 13, 0, TAU);
+                    ctx.fill(); ctx.stroke(); ctx.restore();
+                }
+                if (!blue && target.telegraphStartedAt) {
                     const elapsed = now - target.telegraphStartedAt;
                     const flash = Math.floor(elapsed / 400);
                     if (flash < 3 && elapsed % 400 < 230) {
@@ -669,7 +738,7 @@
                     ctx.fillText((yellow ? "YELLOW" : "RED") + " LASER " + Math.min(3, flash + 1) + "/3",
                         target.x - 76, target.y - target.radius - 24);
                 }
-                if (target.laser) {
+                if (!blue && target.laser) {
                     const endX = target.x + Math.cos(target.laser.angle) * 1000;
                     const endY = target.y + Math.sin(target.laser.angle) * 1000;
                     ctx.save(); ctx.strokeStyle = beamColor; ctx.lineWidth = 24;
@@ -678,11 +747,16 @@
                     ctx.strokeStyle = beamCore; ctx.lineWidth = 5; ctx.shadowBlur = 0;
                     ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(endX, endY); ctx.stroke(); ctx.restore();
                 }
-                const outerColor = yellow ? "#a88608" : "#a90f25";
-                const innerColor = yellow ? "#f5cf25" : "#ed263b";
-                const featureColor = yellow ? "#65520a" : "#57101c";
+                const outerColor = blue ? "#154e91" : yellow ? "#a88608" : "#a90f25";
+                const innerColor = blue ? "#3989ed" : yellow ? "#f5cf25" : "#ed263b";
+                const featureColor = blue ? "#123c72" : yellow ? "#65520a" : "#57101c";
                 ctx.save(); ctx.translate(target.x, target.y);
                 ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.beginPath(); ctx.arc(5, 7, target.radius + 5, 0, TAU); ctx.fill();
+                if (blue) {
+                    ctx.strokeStyle = boss.hp > 0 || yellowBoss ? "#8ccaff" : "#d9ecff";
+                    ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+                    ctx.beginPath(); ctx.arc(0, 0, target.radius + 9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+                }
                 ctx.fillStyle = outerColor; ctx.beginPath(); ctx.arc(0, 0, target.radius + 3, 0, TAU); ctx.fill();
                 ctx.fillStyle = innerColor; ctx.beginPath(); ctx.arc(0, 0, target.radius - 3, 0, TAU); ctx.fill();
                 ctx.fillStyle = featureColor; ctx.beginPath(); ctx.ellipse(-17, -8, 7, 10, -.25, 0, TAU); ctx.ellipse(17, -8, 7, 10, .25, 0, TAU); ctx.fill();
@@ -691,9 +765,13 @@
                 ctx.restore();
                 const barWidth = 100, barX = target.x - barWidth / 2, barY = target.y - target.radius - 20;
                 ctx.fillStyle = "#3a1720"; ctx.fillRect(barX, barY, barWidth, 8);
-                ctx.fillStyle = yellow ? "#ffe34a" : "#ff5264";
+                ctx.fillStyle = blue ? "#55a5ff" : yellow ? "#ffe34a" : "#ff5264";
                 ctx.fillRect(barX, barY, barWidth * target.hp / target.maxHp, 8);
                 ctx.strokeStyle = "#ffd1d5"; ctx.lineWidth = 1; ctx.strokeRect(barX, barY, barWidth, 8);
+                if (blue && (boss.hp > 0 || yellowBoss)) {
+                    ctx.fillStyle = "#a9d8ff"; ctx.font = "bold 11px system-ui";
+                    ctx.fillText("INVULNERABLE", target.x - 42, target.y + target.radius + 24);
+                }
             }
             // Guards and their rotating vision cones
             for (const g of guards) {
@@ -724,7 +802,7 @@
             ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(3, -11, 2.1, 1.5, 0, 0, TAU); ctx.fill();
             ctx.fillStyle = invisible ? "#316f7c" : "#173c68"; roundedRect(-6, 8, 5, 4, 2); roundedRect(1, 8, 5, 4, 2); ctx.fill();
             ctx.restore();
-            if (bossFight && now < swordSwingUntil) {
+            if (bossFight && now >= invisibleUntil && now < swordSwingUntil) {
                 ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
                 ctx.strokeStyle = "#eff8ff"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.shadowColor = "#8beaff"; ctx.shadowBlur = 10;
                 ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(76, 0); ctx.stroke();
@@ -734,7 +812,9 @@
             }
             ctx.fillStyle = "#fff"; ctx.font = "bold 13px system-ui";
             if (!bossFight) {
-                ctx.fillText("START", 20, t - 14); ctx.fillText("DIAMOND", 705, t - 14);
+                const startLabelY = isCurvedLevel() ? pathCenterY(20) - pathHalfWidth() - 10 : t - 14;
+                const exitLabelY = isCurvedLevel() ? pathCenterY(750) - pathHalfWidth() - 10 : t - 14;
+                ctx.fillText("START", 20, startLabelY); ctx.fillText("DIAMOND", 705, exitLabelY);
             }
             document.getElementById("power").textContent = now < invisibleUntil ?
                 "Invisible: " + ((invisibleUntil - now) / 1000).toFixed(1) + "s" :
@@ -750,12 +830,19 @@
                             "Laser " + Math.max(0, (target.nextLaserAt - now) / 1000).toFixed(1) + "s";
                     return name + " " + target.hp + "/" + target.maxHp + " · " + laserStatus;
                 };
-                const swordStatus = now >= swordCooldownUntil ? "Sword ready" : "Sword " + ((swordCooldownUntil - now) / 1000).toFixed(1) + "s";
-                const yellowStatus = level === 20 ? " · " + formatBossStatus(yellowBoss, "Yellow") : "";
-                const healthStatus = level === 20 ? " · Player " + playerHp + "/5 HP" : "";
+                const swordStatus = now < invisibleUntil ? "Sword unavailable while invisible" :
+                    now >= swordCooldownUntil ? "Sword ready" : "Sword " + ((swordCooldownUntil - now) / 1000).toFixed(1) + "s";
+                const yellowStatus = level === 20 || level === 30 ? " · " + formatBossStatus(yellowBoss, "Yellow") : "";
+                const blueStatus = level === 30
+                    ? " · Blue " + (blueBoss ? blueBoss.hp + "/" + blueBoss.maxHp + (boss.hp > 0 || yellowBoss ? " invulnerable" : "") : "defeated")
+                    : "";
+                const shieldStatus = level === 30 && now < bossShieldUntil
+                    ? " · Shield " + ((bossShieldUntil - now) / 1000).toFixed(1) + "s"
+                    : "";
+                const healthStatus = level === 20 || level === 30 ? " · Player " + playerHp + "/5 HP" : "";
                 document.getElementById("bossStatus").textContent =
-                    formatBossStatus(boss, "Red") + yellowStatus + healthStatus + " · " + swordStatus;
-                document.getElementById("sword").disabled = now < swordCooldownUntil;
+                    formatBossStatus(boss, "Red") + yellowStatus + blueStatus + shieldStatus + healthStatus + " · " + swordStatus;
+                document.getElementById("sword").disabled = now < invisibleUntil || now < swordCooldownUntil;
             }
         }
         function loop(now) {
@@ -766,6 +853,10 @@
         }
         window.addEventListener("keydown", e => {
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+            if (e.key === " " && screen === "won" && level < 30 && !e.repeat) {
+                startLevel(level + 1);
+                return;
+            }
             if (e.key === " " && screen === "game" && boss && !e.repeat) {
                 swingSword();
                 return;
