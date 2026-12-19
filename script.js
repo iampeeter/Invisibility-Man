@@ -1,6 +1,6 @@
 const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
 const W = 800, H = 450, TAU = Math.PI * 2;
-let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {}, boss = null, yellowBoss = null, blueBoss = null, bossFight = false, playerHp = 5;
+let level = 1, unlocked = 1, screen = "home", player = { x: 65, y: 225, angle: 0 }, guards = [], keys = {}, touchKeys = {}, boss = null, yellowBoss = null, blueBoss = null, bossFight = false, playerHp = 5;
 let last = 0, invisibleUntil = 0, cooldownUntil = 0, spawnProtectionUntil = 0, swordCooldownUntil = 0, swordSwingUntil = 0, bossShieldUntil = 0, raf = 0, nextMenuAction = 0;
 const menuActions = new Map();
 const buttonsArea = document.getElementById("buttons");
@@ -132,6 +132,8 @@ function startLevel(n) {
     }
     screen = "game"; document.getElementById("menu").style.display = "none";
     document.getElementById("sword").style.display = bossFight ? "inline-block" : "none";
+    document.getElementById("touchSword").style.display = bossFight ? "inline-block" : "none";
+    touchKeys = {};
     last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
 }
 function pause() {
@@ -198,10 +200,10 @@ function becomeInvisible() {
 }
 function update(dt, now) {
     let dx = 0, dy = 0, speed = 190 * dt;
-    if (keys.ArrowLeft || keys.a || keys.A) dx--;
-    if (keys.ArrowRight || keys.d || keys.D) dx++;
-    if (keys.ArrowUp || keys.w || keys.W) dy--;
-    if (keys.ArrowDown || keys.s || keys.S) dy++;
+    if (keys.ArrowLeft || touchKeys.ArrowLeft || keys.a || keys.A) dx--;
+    if (keys.ArrowRight || touchKeys.ArrowRight || keys.d || keys.D) dx++;
+    if (keys.ArrowUp || touchKeys.ArrowUp || keys.w || keys.W) dy--;
+    if (keys.ArrowDown || touchKeys.ArrowDown || keys.s || keys.S) dy++;
     if (dx && dy) { dx *= .7071; dy *= .7071; }
     if (dx || dy) player.angle = Math.atan2(dy, dx);
     const nextX = clamp(player.x + dx * speed, 30, 770);
@@ -453,9 +455,13 @@ function draw() {
         const exitLabelY = isCurvedLevel() ? pathCenterY(750) - pathHalfWidth() - 10 : t - 14;
         ctx.fillText("START", 20, startLabelY); ctx.fillText("DIAMOND", 705, exitLabelY);
     }
-    document.getElementById("invis").disabled = now < cooldownUntil || now < invisibleUntil;
+    const actionUnavailable = now < cooldownUntil || now < invisibleUntil;
+    document.getElementById("invis").disabled = actionUnavailable;
+    document.getElementById("touchInvis").disabled = actionUnavailable;
     if (bossFight) {
-        document.getElementById("sword").disabled = now < invisibleUntil || now < swordCooldownUntil;
+        const swordUnavailable = now < invisibleUntil || now < swordCooldownUntil;
+        document.getElementById("sword").disabled = swordUnavailable;
+        document.getElementById("touchSword").disabled = swordUnavailable;
     }
 }
 function loop(now) {
@@ -502,4 +508,48 @@ document.getElementById("home").onclick = showLevels;
 document.getElementById("pause").onclick = () => screen === "game" ? pause() : screen === "paused" ? resume() : null;
 document.getElementById("invis").onclick = becomeInvisible;
 document.getElementById("sword").onclick = swingSword;
+const joystick = document.getElementById("joystick");
+const joystickKnob = document.getElementById("joystickKnob");
+let joystickPointer = null;
+function clearTouchMovement() {
+    touchKeys = {};
+    joystickKnob.style.transform = "translate(-50%, -50%)";
+}
+function updateJoystick(event) {
+    const rect = joystick.getBoundingClientRect();
+    const radius = 32;
+    let dx = event.clientX - (rect.left + rect.width / 2);
+    let dy = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(dx, dy);
+    if (length > radius) {
+        dx = dx / length * radius;
+        dy = dy / length * radius;
+    }
+    joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    touchKeys.ArrowLeft = dx < -7;
+    touchKeys.ArrowRight = dx > 7;
+    touchKeys.ArrowUp = dy < -7;
+    touchKeys.ArrowDown = dy > 7;
+}
+joystick.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    joystickPointer = event.pointerId;
+    joystick.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+});
+joystick.addEventListener("pointermove", event => {
+    if (event.pointerId === joystickPointer) updateJoystick(event);
+});
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    joystick.addEventListener(eventName, event => {
+        if (event.pointerId === joystickPointer) {
+            joystickPointer = null;
+            clearTouchMovement();
+        }
+    });
+}
+document.getElementById("touchInvis").onclick = becomeInvisible;
+document.getElementById("touchSword").onclick = swingSword;
+document.getElementById("touchPause").onclick = () => screen === "game" ? pause() : screen === "paused" ? resume() : null;
+document.getElementById("touchHome").onclick = showLevels;
 home();
